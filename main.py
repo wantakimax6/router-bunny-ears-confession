@@ -19,6 +19,15 @@ CONFESSION = (
 MIN_CHARS = 1
 MAX_CHARS = 280
 
+# Markers that keep the line in the router's own voice: the hardware it
+# mentions and the failure it confesses to. If a future edit drops the
+# router's perspective, validation fails instead of shipping a generic line.
+ROUTER_VOICE_MARKERS = ("antennas", "router")
+ROUTER_FAILURE_MARKERS = ("die at every movie climax",)
+
+# The gate wants one confessional line, not a link drop.
+URL_HINTS = ("http://", "https://", "www.", "://")
+
 
 def validate(line: str) -> str:
     """Return the line unchanged, or raise if it breaks the gate contract."""
@@ -35,7 +44,28 @@ def validate(line: str) -> str:
         )
     if not line.strip():
         raise ValueError("confession must not be only whitespace")
-    line.encode("utf-8")  # raises if the text is not encodable as UTF-8
+    if "\t" in line:
+        raise ValueError("confession must not contain tab characters")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in line):
+        raise ValueError("confession must not contain control characters")
+    if "  " in line:
+        raise ValueError("confession must use single spaces between words")
+    lowered = line.lower()
+    for hint in URL_HINTS:
+        if hint in lowered:
+            raise ValueError("confession must not contain a URL or link")
+    for marker in ROUTER_VOICE_MARKERS + ROUTER_FAILURE_MARKERS:
+        if marker not in lowered:
+            raise ValueError(
+                f"confession lost its router voice: missing {marker!r}"
+            )
+    if not line.endswith((".", "!", "?")):
+        raise ValueError("confession must end with sentence punctuation")
+    # UTF-8 round-trip: the bytes written to disk must decode back to the
+    # exact same text, so nothing is silently mangled by encoding.
+    encoded = line.encode("utf-8")  # raises if not encodable as UTF-8
+    if encoded.decode("utf-8") != line:
+        raise ValueError("confession does not survive a UTF-8 round-trip")
     return line
 
 
